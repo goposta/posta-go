@@ -175,21 +175,34 @@ type InboundWebhookEvent struct {
 
 // MessageWebhookEvent is the payload of the message.received and message.spam
 // events: a web form submission and the verdict scanning gave it.
+//
+// Data carries the typed answers of a form with questions, keyed by question
+// key. Tags, Priority, TeamID, and MatchedRules are set by routing rules. A
+// form with RedactPIIInWebhooks leaves personal-data answers out and lists
+// their keys in RedactedFields.
 type MessageWebhookEvent struct {
-	Event       string         `json:"event"`
-	MessageID   string         `json:"message_id"`
-	FormID      string         `json:"form_id"`
-	FormName    string         `json:"form_name,omitempty"`
-	Subject     string         `json:"subject,omitempty"`
-	Body        string         `json:"body,omitempty"`
-	Fields      []MessageField `json:"fields,omitempty"`
-	SenderName  string         `json:"sender_name,omitempty"`
-	SenderEmail string         `json:"sender_email,omitempty"`
-	SenderPhone string         `json:"sender_phone,omitempty"`
-	Status      string         `json:"status"`
-	SpamScore   float64        `json:"spam_score"`
-	ScanReasons []string       `json:"scan_reasons,omitempty"`
-	ClientIP    string         `json:"client_ip,omitempty"`
-	ReceivedAt  string         `json:"received_at"`
-	Timestamp   string         `json:"timestamp"`
+	Event          string         `json:"event"`
+	MessageID      string         `json:"message_id"`
+	FormID         string         `json:"form_id"`
+	FormName       string         `json:"form_name,omitempty"`
+	Subject        string         `json:"subject,omitempty"`
+	Body           string         `json:"body,omitempty"`
+	Fields         []MessageField `json:"fields,omitempty"`
+	SenderName     string         `json:"sender_name,omitempty"`
+	SenderEmail    string         `json:"sender_email,omitempty"`
+	SenderPhone    string         `json:"sender_phone,omitempty"`
+	Status         string         `json:"status"`
+	SpamScore      float64        `json:"spam_score"`
+	ScanReasons    []string       `json:"scan_reasons,omitempty"`
+	ClientIP       string         `json:"client_ip,omitempty"`
+	ReceivedAt     string         `json:"received_at"`
+	Timestamp      string         `json:"timestamp"`
+	Data           map[string]any `json:"data,omitempty"`
+	SchemaVersion  int            `json:"schema_version,omitempty"`
+	Tags           []string       `json:"tags,omitempty"`
+	Priority       string         `json:"priority,omitempty"`
+	TeamID         *uint          `json:"team_id,omitempty"`
+	AssignedToID   *uint          `json:"assigned_to_id,omitempty"`
+	MatchedRules   []string       `json:"matched_rules,omitempty"`
+	RedactedFields []string       `json:"redacted_fields,omitempty"`
 }

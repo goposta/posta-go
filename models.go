@@ -4,12 +4,14 @@ import "time"
 
 // Template is a named, versioned email template. The rendered content lives on
 // its versions; the template itself holds the metadata and points at the
-// version that sends.
+// version that sends. Name is the identifier a send names as its template;
+// DisplayName is the label.
 type Template struct {
 	ID              uint             `json:"id"`
 	UserID          uint             `json:"user_id"`
 	WorkspaceID     *uint            `json:"workspace_id,omitempty"`
 	Name            string           `json:"name"`
+	DisplayName     string           `json:"display_name,omitempty"`
 	Description     string           `json:"description,omitempty"`
 	DefaultLanguage string           `json:"default_language,omitempty"`
 	SampleData      string           `json:"sample_data,omitempty"`
@@ -27,6 +29,7 @@ type TemplateListItem struct {
 	UserID          uint             `json:"user_id"`
 	WorkspaceID     *uint            `json:"workspace_id,omitempty"`
 	Name            string           `json:"name"`
+	DisplayName     string           `json:"display_name,omitempty"`
 	Description     string           `json:"description,omitempty"`
 	DefaultLanguage string           `json:"default_language,omitempty"`
 	SampleData      string           `json:"sample_data,omitempty"`
@@ -78,12 +81,14 @@ type Language struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-// Stylesheet is reusable CSS that template versions can share.
+// Stylesheet is reusable CSS that template versions can share. Name is the
+// identifier; DisplayName is the label.
 type Stylesheet struct {
 	ID          uint       `json:"id"`
 	UserID      uint       `json:"user_id"`
 	WorkspaceID *uint      `json:"workspace_id,omitempty"`
 	Name        string     `json:"name"`
+	DisplayName string     `json:"display_name,omitempty"`
 	CSS         string     `json:"css"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   *time.Time `json:"updated_at,omitempty"`
@@ -353,42 +358,104 @@ type APIKey struct {
 	CreatedAt   time.Time  `json:"created_at"`
 }
 
+// FormFieldOption is one choice of a "select" or "multiselect" question.
+type FormFieldOption struct {
+	// Value is what is submitted, stored in Message.Data, and matched by
+	// routing rules.
+	Value string `json:"value"`
+	Label string `json:"label,omitempty"`
+	// Goto, on a single-choice question, names the section this answer leads
+	// to, or "submit".
+	Goto string `json:"goto,omitempty"`
+}
+
+// FormField is one entry of a form's schema: a question, or a "section" that
+// starts a new page. Keys are stable: once saved, a key can be archived but not
+// renamed.
+//
+// Type is "text", "textarea", "email", "phone", "number", "url", "date",
+// "time", "select", "multiselect", "checkbox", "scale", "rating", "hidden", or
+// "section". Role maps the answer onto the message: "sender_email",
+// "sender_name", "sender_phone", "subject", or "body".
+type FormField struct {
+	Key      string `json:"key"`
+	Label    string `json:"label"`
+	Type     string `json:"type"`
+	Required bool   `json:"required,omitempty"`
+	Role     string `json:"role,omitempty"`
+	// PII marks personal data: hidden in notification emails, never prefilled
+	// from links, encrypted at rest when the deployment has an encryption key,
+	// and left out of webhooks when the form's RedactPIIInWebhooks is set.
+	PII     bool              `json:"pii,omitempty"`
+	MinLen  int               `json:"min_len,omitempty"`
+	MaxLen  int               `json:"max_len,omitempty"`
+	Min     *float64          `json:"min,omitempty"`
+	Max     *float64          `json:"max,omitempty"`
+	Pattern string            `json:"pattern,omitempty"`
+	Options []FormFieldOption `json:"options,omitempty"`
+	// Display is "radio" or "dropdown" for select, "checkboxes" or "list" for
+	// multiselect.
+	Display     string `json:"display,omitempty"`
+	MinLabel    string `json:"min_label,omitempty"`
+	MaxLabel    string `json:"max_label,omitempty"`
+	Placeholder string `json:"placeholder,omitempty"`
+	Help        string `json:"help,omitempty"`
+	Archived    bool   `json:"archived,omitempty"`
+	// Next, on a section, is where its page leads: a later section's key or
+	// "submit".
+	Next string `json:"next,omitempty"`
+}
+
 // Form is a web form endpoint that accepts public submissions and turns them
 // into messages.
+//
+// Name is the form's identifier, like "contact-form"; DisplayName is its
+// label. Mode is "inbox" (conversations to answer) or "collect" (responses read as a
+// table). Fields holds the questions, and is empty for a form that accepts any
+// fields; SchemaVersion increments whenever they change. UnknownFields says
+// what happens to submitted keys the schema does not declare: "keep", "drop",
+// or "reject". PIIEncrypted reports that the deployment encrypts personal-data
+// answers at rest, so they cannot be filtered or searched.
 type Form struct {
-	ID                  uint       `json:"id"`
-	UUID                string     `json:"uuid"`
-	WorkspaceID         *uint      `json:"workspace_id,omitempty"`
-	Name                string     `json:"name"`
-	Slug                string     `json:"slug,omitempty"`
-	Description         string     `json:"description,omitempty"`
-	PublicKey           string     `json:"public_key"`
-	Status              string     `json:"status"`
-	AllowedOrigins      []string   `json:"allowed_origins,omitempty"`
-	StrictOrigin        bool       `json:"strict_origin"`
-	HoneypotField       string     `json:"honeypot_field,omitempty"`
-	RequireNonce        bool       `json:"require_nonce"`
-	MinFillSeconds      int        `json:"min_fill_seconds"`
-	MaxFields           int        `json:"max_fields"`
-	MaxBodyBytes        int64      `json:"max_body_bytes"`
-	AllowAttachments    bool       `json:"allow_attachments"`
-	RedirectURL         string     `json:"redirect_url,omitempty"`
-	ScanEnabled         bool       `json:"scan_enabled"`
-	FlagThreshold       float64    `json:"flag_threshold"`
-	QuarantineThreshold float64    `json:"quarantine_threshold"`
-	RejectThreshold     float64    `json:"reject_threshold"`
-	NotifyEnabled       bool       `json:"notify_enabled"`
-	NotifyEmails        []string   `json:"notify_emails,omitempty"`
-	NotifyMode          string     `json:"notify_mode,omitempty"`
-	NotifyOnFlagged     bool       `json:"notify_on_flagged"`
-	ReplyFrom           string     `json:"reply_from,omitempty"`
-	ReplyFromName       string     `json:"reply_from_name,omitempty"`
-	RetentionDays       int        `json:"retention_days"`
-	MessageCount        int64      `json:"message_count"`
-	SpamCount           int64      `json:"spam_count"`
-	LastMessageAt       *time.Time `json:"last_message_at,omitempty"`
-	CreatedAt           time.Time  `json:"created_at"`
-	UpdatedAt           *time.Time `json:"updated_at,omitempty"`
+	ID                  uint        `json:"id"`
+	UUID                string      `json:"uuid"`
+	WorkspaceID         *uint       `json:"workspace_id,omitempty"`
+	Name                string      `json:"name"`
+	DisplayName         string      `json:"display_name,omitempty"`
+	Description         string      `json:"description,omitempty"`
+	PublicKey           string      `json:"public_key"`
+	Status              string      `json:"status"`
+	Mode                string      `json:"mode,omitempty"`
+	Fields              []FormField `json:"fields,omitempty"`
+	SchemaVersion       int         `json:"schema_version,omitempty"`
+	UnknownFields       string      `json:"unknown_fields,omitempty"`
+	RedactPIIInWebhooks bool        `json:"redact_pii_in_webhooks"`
+	PIIEncrypted        bool        `json:"pii_encrypted,omitempty"`
+	AllowedOrigins      []string    `json:"allowed_origins,omitempty"`
+	StrictOrigin        bool        `json:"strict_origin"`
+	HoneypotField       string      `json:"honeypot_field,omitempty"`
+	RequireNonce        bool        `json:"require_nonce"`
+	MinFillSeconds      int         `json:"min_fill_seconds"`
+	MaxFields           int         `json:"max_fields"`
+	MaxBodyBytes        int64       `json:"max_body_bytes"`
+	AllowAttachments    bool        `json:"allow_attachments"`
+	RedirectURL         string      `json:"redirect_url,omitempty"`
+	ScanEnabled         bool        `json:"scan_enabled"`
+	FlagThreshold       float64     `json:"flag_threshold"`
+	QuarantineThreshold float64     `json:"quarantine_threshold"`
+	RejectThreshold     float64     `json:"reject_threshold"`
+	NotifyEnabled       bool        `json:"notify_enabled"`
+	NotifyEmails        []string    `json:"notify_emails,omitempty"`
+	NotifyMode          string      `json:"notify_mode,omitempty"`
+	NotifyOnFlagged     bool        `json:"notify_on_flagged"`
+	ReplyFrom           string      `json:"reply_from,omitempty"`
+	ReplyFromName       string      `json:"reply_from_name,omitempty"`
+	RetentionDays       int         `json:"retention_days"`
+	MessageCount        int64       `json:"message_count"`
+	SpamCount           int64       `json:"spam_count"`
+	LastMessageAt       *time.Time  `json:"last_message_at,omitempty"`
+	CreatedAt           time.Time   `json:"created_at"`
+	UpdatedAt           *time.Time  `json:"updated_at,omitempty"`
 }
 
 // MessageField is one submitted form field, preserved in submission order.
@@ -427,38 +494,68 @@ type MessageReply struct {
 	CreatedAt      time.Time `json:"created_at"`
 }
 
+// MessageRef names a workspace member or team a message is assigned or routed
+// to.
+type MessageRef struct {
+	ID   uint   `json:"id"`
+	Name string `json:"name"`
+}
+
+// MessageRoute names a routing rule that matched a message.
+type MessageRoute struct {
+	UUID string `json:"uuid"`
+	Name string `json:"name"`
+}
+
 // Message is a web form submission. State tracks triage ("new", "open",
 // "replied", "closed", "spam"); Status records the spam verdict ("received",
 // "flagged", "spam", "rejected").
+//
+// Fields holds the submitted fields as text, in submitted order. Data holds
+// the typed answers of a form with questions, keyed by question key: numbers
+// stay numbers (float64 once decoded), checkboxes booleans, and multi-choice
+// answers arrays; SchemaVersion is the form schema version they were validated
+// by. Priority is "low", "normal", "high", or "urgent". MatchedRules lists the
+// UUIDs of the routing rules that matched; RoutedBy names them, on
+// single-message reads only.
 type Message struct {
-	ID           uint                `json:"id"`
-	UUID         string              `json:"uuid"`
-	WorkspaceID  *uint               `json:"workspace_id,omitempty"`
-	FormID       uint                `json:"form_id"`
-	Form         *Form               `json:"form,omitempty"`
-	Subject      string              `json:"subject,omitempty"`
-	Body         string              `json:"body,omitempty"`
-	Fields       []MessageField      `json:"fields,omitempty"`
-	Attachments  []MessageAttachment `json:"attachments,omitempty"`
-	SenderName   string              `json:"sender_name,omitempty"`
-	SenderEmail  string              `json:"sender_email,omitempty"`
-	SenderPhone  string              `json:"sender_phone,omitempty"`
-	State        string              `json:"state"`
-	Status       string              `json:"status"`
-	SpamScore    float64             `json:"spam_score"`
-	ScanReasons  []string            `json:"scan_reasons,omitempty"`
-	AssignedToID *uint               `json:"assigned_to_id,omitempty"`
-	ClientIP     string              `json:"client_ip,omitempty"`
-	Origin       string              `json:"origin,omitempty"`
-	Referer      string              `json:"referer,omitempty"`
-	UserAgent    string              `json:"user_agent,omitempty"`
-	Replies      []MessageReply      `json:"replies,omitempty"`
-	ReplyCount   int                 `json:"reply_count"`
-	ReadAt       *time.Time          `json:"read_at,omitempty"`
-	RepliedAt    *time.Time          `json:"replied_at,omitempty"`
-	NotifiedAt   *time.Time          `json:"notified_at,omitempty"`
-	CreatedAt    time.Time           `json:"created_at"`
-	UpdatedAt    *time.Time          `json:"updated_at,omitempty"`
+	ID            uint                `json:"id"`
+	UUID          string              `json:"uuid"`
+	WorkspaceID   *uint               `json:"workspace_id,omitempty"`
+	FormID        uint                `json:"form_id"`
+	Form          *Form               `json:"form,omitempty"`
+	Subject       string              `json:"subject,omitempty"`
+	Body          string              `json:"body,omitempty"`
+	Fields        []MessageField      `json:"fields,omitempty"`
+	Data          map[string]any      `json:"data,omitempty"`
+	SchemaVersion int                 `json:"schema_version,omitempty"`
+	Attachments   []MessageAttachment `json:"attachments,omitempty"`
+	SenderName    string              `json:"sender_name,omitempty"`
+	SenderEmail   string              `json:"sender_email,omitempty"`
+	SenderPhone   string              `json:"sender_phone,omitempty"`
+	State         string              `json:"state"`
+	Status        string              `json:"status"`
+	SpamScore     float64             `json:"spam_score"`
+	ScanReasons   []string            `json:"scan_reasons,omitempty"`
+	AssignedToID  *uint               `json:"assigned_to_id,omitempty"`
+	AssignedTo    *MessageRef         `json:"assigned_to,omitempty"`
+	Tags          []string            `json:"tags,omitempty"`
+	Priority      string              `json:"priority,omitempty"`
+	TeamID        *uint               `json:"team_id,omitempty"`
+	Team          *MessageRef         `json:"team,omitempty"`
+	MatchedRules  []string            `json:"matched_rules,omitempty"`
+	RoutedBy      []MessageRoute      `json:"routed_by,omitempty"`
+	ClientIP      string              `json:"client_ip,omitempty"`
+	Origin        string              `json:"origin,omitempty"`
+	Referer       string              `json:"referer,omitempty"`
+	UserAgent     string              `json:"user_agent,omitempty"`
+	Replies       []MessageReply      `json:"replies,omitempty"`
+	ReplyCount    int                 `json:"reply_count"`
+	ReadAt        *time.Time          `json:"read_at,omitempty"`
+	RepliedAt     *time.Time          `json:"replied_at,omitempty"`
+	NotifiedAt    *time.Time          `json:"notified_at,omitempty"`
+	CreatedAt     time.Time           `json:"created_at"`
+	UpdatedAt     *time.Time          `json:"updated_at,omitempty"`
 }
 
 // MessageFilter is a spam rule applied to incoming form submissions. Kind
@@ -512,11 +609,13 @@ type InboundEmail struct {
 }
 
 // Workspace is a tenant: the boundary that owns templates, domains, keys, and
-// every other resource in this API. Role is the caller's own role in it.
+// every other resource in this API. Name is its identifier, unique on the
+// platform, and cannot change; DisplayName is the label. Role is the caller's
+// own role in it.
 type Workspace struct {
 	ID          uint   `json:"id"`
 	Name        string `json:"name"`
-	Slug        string `json:"slug,omitempty"`
+	DisplayName string `json:"display_name,omitempty"`
 	Description string `json:"description,omitempty"`
 	OwnerID     uint   `json:"owner_id,omitempty"`
 	Role        string `json:"role,omitempty"`

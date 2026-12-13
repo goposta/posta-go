@@ -173,6 +173,16 @@ type MessageListOptions struct {
 	// After and Before bound the result by submission time.
 	After  *time.Time
 	Before *time.Time
+	// Tag keeps messages carrying this tag.
+	Tag string
+	// Priority keeps messages of one priority: "low", "normal", "high", or
+	// "urgent".
+	Priority string
+	// TeamID keeps messages routed to one team.
+	TeamID *uint
+	// Mine keeps messages assigned to the caller or routed to one of their
+	// teams.
+	Mine bool
 }
 
 func (o *MessageListOptions) values() url.Values {
@@ -187,6 +197,12 @@ func (o *MessageListOptions) values() url.Values {
 	setStr(v, "q", o.Query)
 	setTime(v, "after", o.After)
 	setTime(v, "before", o.Before)
+	setStr(v, "tag", o.Tag)
+	setStr(v, "priority", o.Priority)
+	setUint(v, "team_id", o.TeamID)
+	if o.Mine {
+		v.Set("mine", "true")
+	}
 	return v
 }
 

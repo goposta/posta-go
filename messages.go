@@ -10,12 +10,14 @@ import (
 // whose submissions land in the workspace as messages.
 type FormsService struct{ c *Client }
 
-// CreateFormRequest creates a form endpoint. Only Name is required; the
-// anti-spam defaults are sensible and can be tuned afterwards with
-// [FormsService.Update].
+// CreateFormRequest creates a form endpoint. Only one of Name or DisplayName
+// is required, the other is derived from it; the anti-spam defaults are
+// sensible and can be tuned afterwards with [FormsService.Update].
 type CreateFormRequest struct {
-	Name        string `json:"name"`
-	Slug        string `json:"slug,omitempty"`
+	// Name is the identifier, like "contact-form": lowercase letters,
+	// digits, and hyphens.
+	Name        string `json:"name,omitempty"`
+	DisplayName string `json:"display_name,omitempty"`
 	Description string `json:"description,omitempty"`
 	// AllowedOrigins lists the site origins permitted to submit. Combined
 	// with StrictOrigin it is the main defence against a copied endpoint.
@@ -33,6 +35,15 @@ type CreateFormRequest struct {
 	NotifyMode    string   `json:"notify_mode,omitempty"`
 	ReplyFrom     string   `json:"reply_from,omitempty"`
 	ReplyFromName string   `json:"reply_from_name,omitempty"`
+	// Mode is "inbox" (the default) or "collect". A collect form defaults to
+	// a daily digest.
+	Mode string `json:"mode,omitempty"`
+	// Fields are the questions submissions are validated against and stored
+	// as typed Message.Data.
+	Fields []FormField `json:"fields,omitempty"`
+	// UnknownFields is "keep" (the default), "drop", or "reject".
+	UnknownFields       string `json:"unknown_fields,omitempty"`
+	RedactPIIInWebhooks bool   `json:"redact_pii_in_webhooks,omitempty"`
 }
 
 // UpdateFormRequest changes a form. Nil fields are left unchanged, so a single
@@ -40,7 +51,7 @@ type CreateFormRequest struct {
 // "paused", or "archived".
 type UpdateFormRequest struct {
 	Name                string    `json:"name,omitempty"`
-	Slug                string    `json:"slug,omitempty"`
+	DisplayName         string    `json:"display_name,omitempty"`
 	Description         string    `json:"description,omitempty"`
 	Status              string    `json:"status,omitempty"`
 	AllowedOrigins      *[]string `json:"allowed_origins,omitempty"`
@@ -63,6 +74,13 @@ type UpdateFormRequest struct {
 	ReplyFrom           *string   `json:"reply_from,omitempty"`
 	ReplyFromName       *string   `json:"reply_from_name,omitempty"`
 	RetentionDays       *int      `json:"retention_days,omitempty"`
+	// Mode is "inbox" or "collect".
+	Mode string `json:"mode,omitempty"`
+	// Fields replaces the questions. Saved keys cannot be removed; archive
+	// them instead.
+	Fields              *[]FormField `json:"fields,omitempty"`
+	UnknownFields       string       `json:"unknown_fields,omitempty"`
+	RedactPIIInWebhooks *bool        `json:"redact_pii_in_webhooks,omitempty"`
 }
 
 // Create adds a form and returns it with its public key.
@@ -218,6 +236,49 @@ func (s *MessagesService) Assign(uuid string, userID *uint) (*Message, error) {
 		UserID *uint `json:"user_id"`
 	}{UserID: userID}
 	return put[Message](s.c, wsPath+"/messages/"+uuid+"/assign", body)
+}
+
+// UpdateTags adds and removes tags on a message. Tags are lowercased; a tag in
+// both lists is removed.
+func (s *MessagesService) UpdateTags(uuid string, add, remove []string) (*Message, error) {
+	if add == nil {
+		add = []string{}
+	}
+	if remove == nil {
+		remove = []string{}
+	}
+	body := struct {
+		Add    []string `json:"add"`
+		Remove []string `json:"remove"`
+	}{Add: add, Remove: remove}
+	return put[Message](s.c, wsPath+"/messages/"+uuid+"/tags", body)
+}
+
+// SetPriority sets a message's priority: "low", "normal", "high", or "urgent".
+func (s *MessagesService) SetPriority(uuid, priority string) (*Message, error) {
+	body := struct {
+		Priority string `json:"priority"`
+	}{Priority: priority}
+	return put[Message](s.c, wsPath+"/messages/"+uuid+"/priority", body)
+}
+
+// SetTeam routes a message to a team, or clears its team when teamID is nil.
+func (s *MessagesService) SetTeam(uuid string, teamID *uint) (*Message, error) {
+	body := struct {
+		TeamID *uint `json:"team_id"`
+	}{TeamID: teamID}
+	return put[Message](s.c, wsPath+"/messages/"+uuid+"/team", body)
+}
+
+// TagCount is a tag in use and how many recent messages carry it.
+type TagCount struct {
+	Tag   string `json:"tag"`
+	Count int64  `json:"count"`
+}
+
+// Tags returns the tags on recent messages, most used first.
+func (s *MessagesService) Tags() (*[]TagCount, error) {
+	return get[[]TagCount](s.c, wsPath+"/message-tags", nil)
 }
 
 // MarkSpamRequest quarantines a message. Set CreateFilter to also derive a
