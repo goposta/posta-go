@@ -197,6 +197,18 @@ client.Templates.CreateLocalization(tpl.ID, ver.ID, &posta.CreateLocalizationReq
 client.Templates.ActivateVersion(tpl.ID, ver.ID)
 ```
 
+When several processes deploy templates, activate only if nobody changed the
+template since you listed it. `IsConflict` reports the 409 Posta returns when
+the active version has moved on:
+
+```go
+// item is the template's entry from client.Templates.List.
+_, err := client.Templates.ActivateVersionIf(tpl.ID, ver.ID, item.ActiveContentHash) // or posta.NoActiveVersion
+if posta.IsConflict(err) {
+    // Another deploy got there first: delete ver, list again and re-check.
+}
+```
+
 ### Stylesheets and importing templates
 
 A stylesheet holds CSS shared by many templates; Posta inlines it into the HTML

@@ -77,3 +77,22 @@ func TestTemplatesImportMatchesServerShape(t *testing.T) {
 		t.Errorf("localization carries server-side fields: %v", loc)
 	}
 }
+
+func TestTemplatesActivateVersionIfSendsExpectedHash(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/workspaces/current/templates/3/activate/9" {
+			t.Errorf("path = %s", r.URL.Path)
+		}
+		if got := r.URL.Query().Get("expected_active_hash"); got != "v1:abc" {
+			t.Errorf("expected_active_hash = %q", got)
+		}
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"success":false,"error":{"message":"the active version changed"}}`))
+	}))
+	defer srv.Close()
+
+	_, err := New(srv.URL, "psk_test").Templates.ActivateVersionIf(3, 9, "v1:abc")
+	if !IsConflict(err) {
+		t.Fatalf("err = %v, want a conflict", err)
+	}
+}

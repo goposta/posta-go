@@ -37,10 +37,12 @@ type TemplateListItem struct {
 	ActiveVersion   *TemplateVersion `json:"active_version,omitempty"`
 	// Languages lists the language codes the active version is localized
 	// into.
-	Languages      []string   `json:"languages,omitempty"`
-	LastEditedByID *uint      `json:"last_edited_by_id,omitempty"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      *time.Time `json:"updated_at,omitempty"`
+	Languages []string `json:"languages,omitempty"`
+	// ActiveContentHash is the active version's ContentHash; pass it to ActivateVersionIf.
+	ActiveContentHash string     `json:"active_content_hash,omitempty"`
+	LastEditedByID    *uint      `json:"last_edited_by_id,omitempty"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         *time.Time `json:"updated_at,omitempty"`
 }
 
 // TemplateVersion is one immutable revision of a template. Sending uses the
@@ -53,7 +55,9 @@ type TemplateVersion struct {
 	StylesheetID  *uint                  `json:"stylesheet_id,omitempty"`
 	Stylesheet    *Stylesheet            `json:"stylesheet,omitempty"`
 	Localizations []TemplateLocalization `json:"localizations,omitempty"`
-	CreatedAt     time.Time              `json:"created_at"`
+	// ContentHash is equal for versions with the same stylesheet and localizations.
+	ContentHash string    `json:"content_hash,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // TemplateLocalization holds the subject and body for one language of a

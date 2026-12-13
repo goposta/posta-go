@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 )
 
 // TemplatesService manages templates and the versions and localizations
@@ -120,9 +121,11 @@ type TemplateExportStylesheet struct {
 
 // TemplateExportVersion is one version inside an exported template.
 type TemplateExportVersion struct {
-	Version       int                          `json:"version"`
-	SampleData    string                       `json:"sample_data,omitempty"`
-	IsActive      bool                         `json:"is_active,omitempty"`
+	Version    int    `json:"version"`
+	SampleData string `json:"sample_data,omitempty"`
+	IsActive   bool   `json:"is_active,omitempty"`
+	// ContentHash is informational; Posta recomputes it on import.
+	ContentHash   string                       `json:"content_hash,omitempty"`
 	Stylesheet    *TemplateExportStylesheet    `json:"stylesheet,omitempty"`
 	Localizations []TemplateExportLocalization `json:"localizations,omitempty"`
 }
@@ -215,6 +218,15 @@ func (s *TemplatesService) DeleteVersion(templateID, versionID uint) error {
 // ActivateVersion makes a version the one that sends.
 func (s *TemplatesService) ActivateVersion(templateID, versionID uint) (*Template, error) {
 	return post[Template](s.c, fmt.Sprintf("%s/templates/%d/activate/%d", wsPath, templateID, versionID), nil, nil)
+}
+
+// NoActiveVersion is the expected active hash of a template that has no active version.
+const NoActiveVersion = "none"
+
+// ActivateVersionIf activates only if the active version still has expectedActiveHash (or NoActiveVersion); otherwise [IsConflict] reports the error.
+func (s *TemplatesService) ActivateVersionIf(templateID, versionID uint, expectedActiveHash string) (*Template, error) {
+	query := url.Values{"expected_active_hash": {expectedActiveHash}}
+	return post[Template](s.c, fmt.Sprintf("%s/templates/%d/activate/%d", wsPath, templateID, versionID), nil, query)
 }
 
 // CreateLocalizationRequest adds one language's content to a version.

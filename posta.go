@@ -264,6 +264,9 @@ func IsUnauthorized(err error) bool { return statusIs(err, http.StatusUnauthoriz
 // API key this usually means the key lacks the scope the endpoint requires.
 func IsForbidden(err error) bool { return statusIs(err, http.StatusForbidden) }
 
+// IsConflict reports whether err is an [APIError] carrying HTTP 409, such as ActivateVersionIf finding the active version changed.
+func IsConflict(err error) bool { return statusIs(err, http.StatusConflict) }
+
 // IsRateLimited reports whether err is an [APIError] carrying HTTP 429.
 func IsRateLimited(err error) bool { return statusIs(err, http.StatusTooManyRequests) }
 
