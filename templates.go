@@ -2,6 +2,8 @@ package posta
 
 import (
 	"fmt"
+	"mime/multipart"
+	"net/http"
 )
 
 // TemplatesService manages templates and the versions and localizations
@@ -12,10 +14,14 @@ import (
 // template's active version unless a caller names another.
 type TemplatesService struct{ c *Client }
 
-// CreateTemplateRequest creates a template. Only Name is required; content is
-// added afterwards as a version with localizations.
+// CreateTemplateRequest creates a template. Only one of Name or DisplayName is
+// required, the other is derived from it; content is added afterwards as a
+// version with localizations.
 type CreateTemplateRequest struct {
-	Name            string `json:"name"`
+	// Name is the identifier sends name as their template, like
+	// "welcome-email": lowercase letters, digits, and hyphens.
+	Name            string `json:"name,omitempty"`
+	DisplayName     string `json:"display_name,omitempty"`
 	Description     string `json:"description,omitempty"`
 	DefaultLanguage string `json:"default_language,omitempty"`
 	// SampleData is JSON used to render previews of this template.
@@ -23,9 +29,10 @@ type CreateTemplateRequest struct {
 }
 
 // UpdateTemplateRequest changes a template's metadata. Nil fields are left
-// unchanged.
+// unchanged. Changing Name breaks callers that send by the old name.
 type UpdateTemplateRequest struct {
 	Name            string  `json:"name,omitempty"`
+	DisplayName     string  `json:"display_name,omitempty"`
 	Description     *string `json:"description,omitempty"`
 	DefaultLanguage string  `json:"default_language,omitempty"`
 	SampleData      *string `json:"sample_data,omitempty"`
@@ -93,12 +100,31 @@ func (s *TemplatesService) SendTest(id uint, req *SendTestRequest) (*SendRespons
 	return post[SendResponse](s.c, fmt.Sprintf("%s/templates/%d/send-test", wsPath, id), req, nil)
 }
 
+// TemplateExportLocalization is one language of an exported version.
+type TemplateExportLocalization struct {
+	Language        string `json:"language"`
+	SubjectTemplate string `json:"subject_template"`
+	HTMLTemplate    string `json:"html_template,omitempty"`
+	TextTemplate    string `json:"text_template,omitempty"`
+	BuilderJSON     string `json:"builder_json,omitempty"`
+}
+
+// TemplateExportStylesheet is the stylesheet an exported version uses. On
+// import it is matched by Name within the workspace; CSS is only used to create
+// it when no stylesheet of that name exists yet.
+type TemplateExportStylesheet struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name,omitempty"`
+	CSS         string `json:"css,omitempty"`
+}
+
 // TemplateExportVersion is one version inside an exported template.
 type TemplateExportVersion struct {
-	Version       int                    `json:"version"`
-	SampleData    string                 `json:"sample_data,omitempty"`
-	Active        bool                   `json:"active,omitempty"`
-	Localizations []TemplateLocalization `json:"localizations,omitempty"`
+	Version       int                          `json:"version"`
+	SampleData    string                       `json:"sample_data,omitempty"`
+	IsActive      bool                         `json:"is_active,omitempty"`
+	Stylesheet    *TemplateExportStylesheet    `json:"stylesheet,omitempty"`
+	Localizations []TemplateExportLocalization `json:"localizations,omitempty"`
 }
 
 // TemplateExport is a template and all its versions in a portable shape. It is
@@ -106,6 +132,7 @@ type TemplateExportVersion struct {
 // between workspaces or kept in version control.
 type TemplateExport struct {
 	Name            string                  `json:"name"`
+	DisplayName     string                  `json:"display_name,omitempty"`
 	Description     string                  `json:"description,omitempty"`
 	DefaultLanguage string                  `json:"default_language,omitempty"`
 	SampleData      string                  `json:"sample_data,omitempty"`
@@ -124,23 +151,37 @@ func (s *TemplatesService) Import(req *TemplateExport) (*Template, error) {
 	return post[Template](s.c, wsPath+"/templates/import", req, nil)
 }
 
-// ImportHTMLRequest creates a template from a raw HTML document, letting Posta
-// derive the text alternative.
-type ImportHTMLRequest struct {
-	Name            string `json:"name"`
-	Description     string `json:"description,omitempty"`
-	SubjectTemplate string `json:"subject_template,omitempty"`
-	HTML            string `json:"html"`
-	Language        string `json:"language,omitempty"`
+// ImportHTML creates a template from an HTML document, uploaded as
+// multipart/form-data under the "file" field.
+//
+// Posta names the template after filename without its extension, takes the
+// subject from <title>, and derives the text alternative when sending. CSS in
+// <style> blocks becomes a stylesheet; a <link rel="stylesheet"
+// href="brand.css"> instead attaches the workspace stylesheet named "brand",
+// so many templates can share one. The file must end in .html or .htm.
+func (s *TemplatesService) ImportHTML(filename string, html []byte) (*Template, error) {
+	rb := s.c.request(http.MethodPost, wsPath+"/templates/import-html", nil).
+		Multipart(func(w *multipart.Writer) error {
+			part, err := w.CreateFormFile("file", filename)
+			if err != nil {
+				return err
+			}
+			_, err = part.Write(html)
+			return err
+		})
+	resp, err := s.c.do(rb)
+	if err != nil {
+		return nil, err
+	}
+	var envelope Response[Template]
+	if err := resp.JSON(&envelope); err != nil {
+		return nil, fmt.Errorf("posta: decode response: %w", err)
+	}
+	return &envelope.Data, nil
 }
 
-// ImportHTML creates a template from a raw HTML document.
-func (s *TemplatesService) ImportHTML(req *ImportHTMLRequest) (*Template, error) {
-	return post[Template](s.c, wsPath+"/templates/import-html", req, nil)
-}
-
-// CreateVersionRequest opens a new version of a template, copying the current
-// active version's localizations as a starting point.
+// CreateVersionRequest opens a new, empty version of a template. Add its
+// content with CreateLocalization, then make it live with ActivateVersion.
 type CreateVersionRequest struct {
 	SampleData   string `json:"sample_data,omitempty"`
 	StylesheetID *uint  `json:"stylesheet_id,omitempty"`
@@ -269,10 +310,13 @@ func (s *LanguagesService) Delete(id uint) error {
 // house style can be changed in one place.
 type StylesheetsService struct{ c *Client }
 
-// StylesheetRequest creates or replaces a stylesheet.
+// StylesheetRequest creates or replaces a stylesheet. Name is the identifier,
+// like "brand"; on create either Name or DisplayName may be omitted and is
+// derived from the other.
 type StylesheetRequest struct {
-	Name string `json:"name"`
-	CSS  string `json:"css"`
+	Name        string `json:"name,omitempty"`
+	DisplayName string `json:"display_name,omitempty"`
+	CSS         string `json:"css"`
 }
 
 // Create adds a stylesheet.
@@ -285,7 +329,7 @@ func (s *StylesheetsService) List(opts *ListOptions) (*PageableResponse[Styleshe
 	return callPage[Stylesheet](s.c, wsPath+"/stylesheets", opts.values())
 }
 
-// Update replaces a stylesheet's name and CSS.
+// Update replaces a stylesheet's name, display name, and CSS.
 func (s *StylesheetsService) Update(id uint, req *StylesheetRequest) (*Stylesheet, error) {
 	return put[Stylesheet](s.c, fmt.Sprintf("%s/stylesheets/%d", wsPath, id), req)
 }

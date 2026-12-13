@@ -127,6 +127,8 @@ type Attachment struct {
 	Filename    string `json:"filename"`
 	Content     string `json:"content"`
 	ContentType string `json:"content_type"`
+	// ContentID sends the attachment inline, for an HTML body that shows it as <img src="cid:ID">.
+	ContentID string `json:"content_id,omitempty"`
 }
 
 // SendResponse is the response after sending an email.

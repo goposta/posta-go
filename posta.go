@@ -91,6 +91,8 @@ type Client struct {
 	Forms *FormsService
 	// Messages reads and triages web form submissions.
 	Messages *MessagesService
+	// Submissions reads a form's responses: typed answers, summaries, exports.
+	Submissions *SubmissionsService
 	// MessageFilters manages the spam filters applied to submissions.
 	MessageFilters *MessageFiltersService
 	// Inbound reads inbound email received by Posta.
@@ -221,6 +223,7 @@ func (c *Client) initServices() {
 	c.Analytics = &AnalyticsService{c: c}
 	c.Forms = &FormsService{c: c}
 	c.Messages = &MessagesService{c: c}
+	c.Submissions = &SubmissionsService{c: c}
 	c.MessageFilters = &MessageFiltersService{c: c}
 	c.Inbound = &InboundService{c: c}
 	c.APIKeys = &APIKeysService{c: c}

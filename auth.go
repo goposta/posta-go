@@ -78,10 +78,12 @@ func (s *AuthService) VerifyEmail(token string) error {
 }
 
 // SSOProvider identifies the single sign-on provider an address should use.
+// Name is the identifier in its sign-in URLs; DisplayName is the label for
+// the sign-in button.
 type SSOProvider struct {
-	Name string `json:"name"`
-	Slug string `json:"slug"`
-	Type string `json:"type"`
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
+	Type        string `json:"type"`
 }
 
 // DiscoverSSO reports which SSO provider, if any, an email domain is bound to,

@@ -14,19 +14,23 @@ import (
 // [WithWorkspace].
 type WorkspacesService struct{ c *Client }
 
-// CreateWorkspaceRequest creates a workspace. SeedDefaults, when true, fills
-// the new workspace with a starter set of languages and templates.
+// CreateWorkspaceRequest creates a workspace. Name is the identifier, like
+// "acme": lowercase letters, digits, and hyphens, unique on the platform. Only
+// one of Name or DisplayName is required; the other is derived from it.
+// SeedDefaults, when true, fills the new workspace with a starter set of
+// languages and templates.
 type CreateWorkspaceRequest struct {
-	Name            string `json:"name"`
-	Slug            string `json:"slug,omitempty"`
+	Name            string `json:"name,omitempty"`
+	DisplayName     string `json:"display_name,omitempty"`
 	Description     string `json:"description,omitempty"`
 	DefaultLanguage string `json:"default_language,omitempty"`
 	SeedDefaults    *bool  `json:"seed_defaults,omitempty"`
 }
 
-// UpdateWorkspaceRequest renames or re-describes a workspace.
+// UpdateWorkspaceRequest renames or re-describes a workspace. A workspace's
+// Name cannot change; renaming sets DisplayName.
 type UpdateWorkspaceRequest struct {
-	Name            string `json:"name,omitempty"`
+	DisplayName     string `json:"display_name,omitempty"`
 	Description     string `json:"description,omitempty"`
 	DefaultLanguage string `json:"default_language,omitempty"`
 }

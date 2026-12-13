@@ -118,14 +118,14 @@ func (s *AdminService) UserMetrics(id uint) (*UserMetrics, error) {
 // AdminWorkspace is a workspace as seen from platform administration, with the
 // plan assigned to it.
 type AdminWorkspace struct {
-	ID        uint      `json:"id"`
-	Name      string    `json:"name"`
-	Slug      string    `json:"slug,omitempty"`
-	OwnerID   uint      `json:"owner_id"`
-	PlanID    *uint     `json:"plan_id,omitempty"`
-	PlanName  string    `json:"plan_name,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID          uint      `json:"id"`
+	Name        string    `json:"name"`
+	DisplayName string    `json:"display_name"`
+	OwnerID     uint      `json:"owner_id"`
+	PlanID      *uint     `json:"plan_id,omitempty"`
+	PlanName    string    `json:"plan_name,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // ListUserWorkspaces returns the workspaces an account belongs to.
@@ -505,11 +505,13 @@ func (s *AdminService) DismissUpdate(version string) (*UpdateInfo, error) {
 	return post[UpdateInfo](s.c, "/admin/update/dismiss", body, nil)
 }
 
-// OAuthProvider is an SSO provider configured for the platform.
+// OAuthProvider is an SSO provider configured for the platform. Name is the
+// identifier in its sign-in URLs (/auth/oauth/{name}/authorize) and cannot
+// change; DisplayName is shown on the sign-in button.
 type OAuthProvider struct {
-	ID   uint   `json:"id"`
-	Name string `json:"name"`
-	Slug string `json:"slug"`
+	ID          uint   `json:"id"`
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
 	// Type is the protocol family, such as "oidc", "google", or "github".
 	Type   string `json:"type"`
 	Issuer string `json:"issuer,omitempty"`
@@ -530,9 +532,12 @@ type OAuthProvider struct {
 // compliant OIDC provider, Issuer alone is enough — Posta discovers the
 // endpoints. Set AuthURL, TokenURL, and UserinfoURL only for one that does not
 // publish a discovery document.
+//
+// Name is lowercase letters, digits, and hyphens, like "google"; either Name
+// or DisplayName may be omitted and is derived from the other.
 type CreateOAuthProviderRequest struct {
-	Name           string `json:"name"`
-	Slug           string `json:"slug"`
+	Name           string `json:"name,omitempty"`
+	DisplayName    string `json:"display_name,omitempty"`
 	Type           string `json:"type"`
 	ClientID       string `json:"client_id"`
 	ClientSecret   string `json:"client_secret"`
@@ -547,9 +552,9 @@ type CreateOAuthProviderRequest struct {
 }
 
 // UpdateOAuthProviderRequest changes an SSO provider. Omit ClientSecret to
-// keep the stored one.
+// keep the stored one. A provider's Name cannot change.
 type UpdateOAuthProviderRequest struct {
-	Name           string `json:"name,omitempty"`
+	DisplayName    string `json:"display_name,omitempty"`
 	ClientID       string `json:"client_id,omitempty"`
 	ClientSecret   string `json:"client_secret,omitempty"`
 	Issuer         string `json:"issuer,omitempty"`

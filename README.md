@@ -123,7 +123,8 @@ emails, err := client.WithContext(ctx).Emails.List(nil)
 | `Campaigns` | CRUD, send, pause, resume, cancel, duplicate, messages, analytics |
 | `Analytics` | email, dashboard, provider breakdown, dashboard stats |
 | `Forms` | CRUD, rotate key, embed snippet, nonce, public submit |
-| `Messages`, `MessageFilters` | list, triage, reply, attachments; filter CRUD and dry-run |
+| `Messages`, `MessageFilters` | list, triage, reply, tags, priority, team, attachments; filter CRUD and dry-run |
+| `Submissions` | a form's responses with typed `Data`: list with answer filters, summary, CSV/JSON export |
 | `Inbound` | list, get, retry, raw `.eml`, attachments |
 | `APIKeys` | create, list, get, revoke, delete |
 | `Workspaces` | CRUD, members, invitations, settings, SSO, audit log, export/import, GDPR |
@@ -177,9 +178,15 @@ _, err := client.Emails.Send(&posta.SendEmailRequest{
 
 ### Templates, versions, localizations
 
+Templates, stylesheets, forms, workspaces and SSO providers share one naming
+scheme: `Name` is the identifier (lowercase letters, digits and hyphens, like
+`welcome-email`) and `DisplayName` is the label. On create, either one may be
+omitted and is derived from the other. A templated send names the template by
+its `Name`.
+
 ```go
 tpl, _ := client.Templates.Create(&posta.CreateTemplateRequest{
-    Name: "welcome", DefaultLanguage: "en",
+    Name: "welcome", DisplayName: "Welcome", DefaultLanguage: "en",
 })
 ver, _ := client.Templates.CreateVersion(tpl.ID, &posta.CreateVersionRequest{})
 client.Templates.CreateLocalization(tpl.ID, ver.ID, &posta.CreateLocalizationRequest{
@@ -188,6 +195,28 @@ client.Templates.CreateLocalization(tpl.ID, ver.ID, &posta.CreateLocalizationReq
     HTMLTemplate:    "<h1>Welcome, {{.name}}</h1>",
 })
 client.Templates.ActivateVersion(tpl.ID, ver.ID)
+```
+
+### Stylesheets and importing templates
+
+A stylesheet holds CSS shared by many templates; Posta inlines it into the HTML
+at send time. Import an HTML file that links it by name (`brand.css` →
+stylesheet `brand`), and the template is named after the file with its subject
+taken from `<title>`:
+
+```go
+client.Stylesheets.Create(&posta.StylesheetRequest{Name: "brand", CSS: css})
+
+html, _ := os.ReadFile("welcome.html") // <link rel="stylesheet" href="brand.css">
+tpl, err := client.Templates.ImportHTML("welcome.html", html)
+```
+
+`Templates.Export` and `Templates.Import` move a template with all its
+versions, localizations and stylesheet between workspaces:
+
+```go
+exp, _ := src.Templates.Export(tplID)
+dst.Templates.Import(exp)
 ```
 
 ### Campaigns
@@ -253,7 +282,8 @@ Event names are constants: `EventEmailSent`, `EventEmailFailed`,
 
 ```go
 form, _ := client.Forms.Create(&posta.CreateFormRequest{
-    Name:           "Contact",
+    Name:           "contact-form",
+    DisplayName:    "Contact",
     AllowedOrigins: []string{"https://example.com"},
     StrictOrigin:   true,
     NotifyEmails:   []string{"team@example.com"},
@@ -263,6 +293,44 @@ fmt.Println(snippet.HTML)
 
 msgs, _ := client.Messages.List(&posta.MessageListOptions{State: "new"})
 ```
+
+A form with questions validates submissions and stores typed answers in
+`Data`, keyed by question key: numbers stay numbers, checkboxes booleans,
+multi-choice answers arrays.
+
+```go
+nps0, nps10 := 0.0, 10.0
+survey, _ := client.Forms.Create(&posta.CreateFormRequest{
+    Name:        "customer-survey",
+    DisplayName: "Customer survey",
+    Mode:        "collect",
+    Fields: []posta.FormField{
+        {Key: "email", Label: "Email", Type: "email", Required: true, Role: "sender_email", PII: true},
+        {Key: "department", Label: "Department", Type: "select",
+            Options: []posta.FormFieldOption{{Value: "sales"}, {Value: "support"}}},
+        {Key: "nps", Label: "How likely are you to recommend us?", Type: "scale", Min: &nps0, Max: &nps10},
+    },
+})
+
+// Promoters in sales, newest first.
+page, _ := client.Submissions.List(survey.ID, &posta.SubmissionQuery{
+    Answers: map[string]posta.AnswerFilter{
+        "department": posta.AnswerEquals("sales"),
+        "nps":        posta.AnswerAtLeast(9),
+    },
+})
+for _, m := range page.Data {
+    fmt.Println(m.Data["nps"], m.Tags, m.Priority)
+}
+
+summary, _ := client.Submissions.Summary(survey.ID, nil)
+csv, _, _ := client.Submissions.Export(survey.ID, "csv", nil)
+```
+
+The `message.received` webhook (`MessageWebhookEvent`) carries the same
+`Data`, plus `Tags`, `Priority`, `TeamID` and `MatchedRules` set by routing
+rules. A form with `RedactPIIInWebhooks` leaves personal-data answers out and
+lists their keys in `RedactedFields`.
 
 ## Errors
 
