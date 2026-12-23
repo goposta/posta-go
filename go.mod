@@ -2,7 +2,7 @@ module github.com/goposta/posta-go
 
 go 1.26.0
 
-require github.com/jkaninda/okapi v1.2.0
+require github.com/jkaninda/okapi v1.2.2
 
 require (
 	github.com/kr/text v0.2.0 // indirect
